@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<!--
+  povoコード管理（PWA版）
+  v2.0.0  GASの画面をPWAに移行。キャッシュから即表示、使用回数はサーバー側で1回ずつ加算
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111114">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>povoコード管理</title>
+<style>
+  :root{
+    --ink:#111114; --paper:#F4F5F3; --card:#FFF;
+    --ticket:#141418; --accent:#00A8CC; --ok:#00A86B;
+    --warn:#E05A00; --dead:#9A9AA0; --line:#E2E3E0;
+    --mono:"SF Mono","Consolas","Menlo","Courier New",monospace;
+    --sans:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{font-family:var(--sans);color:var(--ink);background:var(--paper);margin:0;
+       padding:calc(16px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom));}
+  .hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;}
+  h1{font-size:22px;font-weight:800;letter-spacing:.02em;margin:0;}
+  h1 .dot{color:var(--accent);}
+  .hd-r{display:flex;gap:6px;align-items:center;}
+  .meta{font-size:12px;color:#6b6b70;margin:4px 0 10px;min-height:18px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  .btn{appearance:none;border:none;cursor:pointer;font-family:var(--sans);font-weight:700;border-radius:10px;transition:transform .06s;}
+  .btn:active{transform:scale(.97);}
+  .btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px;}
+  .btn-scan{background:var(--ink);color:#fff;font-size:14px;padding:10px 16px;}
+  .btn-scan[disabled]{opacity:.55;cursor:wait;}
+  .btn-icon{background:var(--card);border:1px solid var(--line);color:#55555a;font-size:16px;width:40px;height:40px;}
+  .tabs{display:flex;gap:6px;margin:10px 0 12px;flex-wrap:wrap;}
+  .tab{background:var(--card);border:1px solid var(--line);color:#55555a;font-size:13px;font-weight:700;padding:8px 14px;border-radius:999px;cursor:pointer;}
+  .tab.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .tab .n{font-family:var(--mono);font-size:12px;margin-left:4px;opacity:.85;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 12px;margin-bottom:12px;}
+  .card.used{opacity:.55;filter:grayscale(.6);}
+  .name{font-size:14px;font-weight:800;margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .pill{font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;white-space:nowrap;}
+  .exp-ok{background:#E3F6EC;color:var(--ok);}
+  .exp-soon{background:#FDEBDD;color:var(--warn);}
+  .exp-dead{background:#EEEEF0;color:var(--dead);}
+  .ticket{background:var(--ticket);color:#fff;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin-bottom:8px;}
+  .code{font-family:var(--mono);font-size:17px;letter-spacing:.06em;word-break:break-all;font-weight:600;}
+  .used .code{text-decoration:line-through;text-decoration-thickness:2px;}
+  .btn-copy{background:var(--accent);color:#fff;font-size:13px;padding:9px 14px;border-radius:8px;flex-shrink:0;}
+  .btn-copy.done{background:var(--ok);}
+  .det{font-size:12px;color:#55555a;line-height:1.7;}
+  .det b{color:var(--ink);}
+  .row2{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;flex-wrap:wrap;}
+  .uses{font-size:12px;font-weight:700;}
+  .uses .left{font-family:var(--mono);color:var(--accent);}
+  .btn-use{background:#fff;border:1.5px solid var(--ink);color:var(--ink);font-size:12.5px;padding:8px 13px;}
+  .btn-link{background:none;border:none;color:#8a8a90;font-size:12px;text-decoration:underline;cursor:pointer;padding:8px 4px;font-family:var(--sans);}
+  .empty{background:var(--card);border:1.5px dashed var(--line);border-radius:14px;padding:34px 18px;text-align:center;color:#6b6b70;font-size:13.5px;line-height:1.9;}
+  .grp{font-size:12.5px;font-weight:800;color:#44444a;margin:20px 2px 8px;padding-left:10px;border-left:3px solid var(--accent);line-height:1.6;}
+  .grp .grp-d{display:block;font-family:var(--mono);font-weight:600;font-size:11px;color:#8a8a90;}
+  .logbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 14px;margin-bottom:10px;}
+  .log-row{font-size:12.5px;line-height:1.7;padding:7px 0;border-bottom:1px dashed var(--line);}
+  .log-row:last-child{border-bottom:none;}
+  .log-t{display:block;font-family:var(--mono);font-size:10.5px;color:#8a8a90;}
+  .spin{display:inline-block;width:12px;height:12px;border:2px solid rgba(0,0,0,.15);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;}
+  .btn-scan .spin{border-color:rgba(255,255,255,.35);border-top-color:#fff;margin-right:6px;vertical-align:-2px;}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .err{background:#FDEDED;color:#B3261E;border-radius:10px;padding:12px 14px;font-size:13px;line-height:1.7;margin-bottom:12px;word-break:break-all;}
+  .badge{background:#FDEBDD;color:var(--warn);font-weight:700;border-radius:6px;padding:1px 7px;}
+  .form label{display:block;font-size:12.5px;font-weight:700;margin:14px 0 6px;}
+  .form input{width:100%;font-size:14px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-family:var(--mono);background:#fff;}
+  .form .hint{font-size:12px;color:#6b6b70;line-height:1.7;margin-top:6px;}
+  .form .acts{display:flex;gap:8px;margin-top:18px;align-items:center;}
+  .ver{font-family:var(--mono);font-size:11px;color:#8a8a90;}
+  @media (prefers-reduced-motion:reduce){.spin{animation:none}.btn:active{transform:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+var APP_VERSION = 'v2.0.0';
+var K = { cfg:'povo.cfg', codes:'povo.codes', used:'povo.used', queue:'povo.queue', log:'povo.log' };
+var AUTO_SCAN_MIN = 5;  // 前回スキャンからこの分数が経っていたら開いたときに再スキャン
+
+function lsGet(k, d){ try{ var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+
+var cfg = lsGet(K.cfg, null);
+var data = lsGet(K.codes, { codes: [], scannedAt: null });
+var serverUsed = lsGet(K.used, {});
+var queue = lsGet(K.queue, []);   // 未送信の操作 [{action, code, max, opId}]
+var logs = lsGet(K.log, []);
+var tab = 'live', prevTab = 'live', scanning = false, flushing = false, errMsg = '', editingCfg = !cfg;
+var app = document.getElementById('app');
+
+/* ---------- API ---------- */
+function api(action, params){
+  var body = Object.assign({ action: action, token: cfg.token }, params || {});
+  return fetch(cfg.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },  // プリフライトを避ける
+    body: JSON.stringify(body)
+  }).catch(function(){
+    throw new Error('GASに接続できません（電波・URLを確認してください）');
+  }).then(function(r){
+    if (!r.ok) throw new Error('通信エラー（HTTP ' + r.status + '）');
+    return r.text();
+  }).then(function(t){
+    var j;
+    try { j = JSON.parse(t); } catch(e){ throw new Error('APIの応答が読めません。URLとデプロイ設定（アクセス: 全員）を確認してください'); }
+    if (!j.ok) throw new Error(j.error || 'エラー');
+    return j;
+  });
+}
+
+/* ---------- 使用回数（サーバーの値＋未送信の操作） ---------- */
+function usedMap(){
+  var m = Object.assign({}, serverUsed);
+  queue.forEach(function(q){
+    var c = m[q.code] || 0;
+    if (q.action === 'use') m[q.code] = Math.min(Math.max(1, q.max), c + 1);
+    else { c = Math.max(0, c - 1); if (c) m[q.code] = c; else delete m[q.code]; }
+  });
+  return m;
+}
+function setServerUsed(u){ serverUsed = u || {}; lsSet(K.used, serverUsed); }
+
+function enqueue(action, c){
+  queue.push({ action: action, code: c.code, max: maxUses(c),
+               opId: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) });
+  lsSet(K.queue, queue);
+  render();
+  flush();
+}
+
+function flush(){
+  if (flushing || !queue.length || !cfg) return Promise.resolve();
+  flushing = true; render();
+  var step = function(){
+    if (!queue.length) return Promise.resolve();
+    var q = queue[0];
+    return api(q.action, { code: q.code, max: q.max, opId: q.opId }).then(function(j){
+      setServerUsed(j.used);
+      queue.shift(); lsSet(K.queue, queue);
+      return step();
+    });
+  };
+  return step().then(function(){ errMsg = ''; })
+    .catch(function(e){ errMsg = '送信できませんでした（あとで自動で再送します）: ' + e.message; })
+    .then(function(){ flushing = false; render(); });
+}
+
+function scan(){
+  if (scanning || !cfg) return;
+  scanning = true; render();
+  flush().then(function(){ return api('scan'); }).then(function(j){
+    data = { codes: j.codes || [], scannedAt: j.scannedAt };
+    lsSet(K.codes, data);
+    setServerUsed(j.used);
+    errMsg = '';
+  }).catch(function(e){
+    errMsg = 'スキャンに失敗しました: ' + e.message;
+  }).then(function(){ scanning = false; render(); });
+}
+
+function loadLog(){
+  api('state').then(function(j){
+    logs = j.log || []; lsSet(K.log, logs);
+    setServerUsed(j.used);
+    render();
+  }).catch(function(e){ errMsg = 'ログを読み込めませんでした: ' + e.message; render(); });
+}
+
+/* ---------- 表示用ヘルパー ---------- */
+function todayStr(){ var d = new Date(), p = function(n){ return ('0' + n).slice(-2); };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+function daysLeft(exp){ if (!exp) return null;
+  var t = new Date(todayStr() + 'T00:00:00'), e = new Date(exp + 'T23:59:59');
+  return Math.floor((e - t) / 86400000); }
+function jpDate(iso){ if (!iso) return '不明'; var m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? (m[1] + '年' + Number(m[2]) + '月' + Number(m[3]) + '日') : iso; }
+function isExpired(c){ var d = daysLeft(c.expiry); return d !== null && d < 0; }
+function maxUses(c){ return Math.max(1, Number(c.uses) || 1); }
+function usedCount(c, m){ return m[c.code] || 0; }
+function isFullyUsed(c, m){ return usedCount(c, m) >= maxUses(c); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(m){
+  return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]; }); }
+function pill(c){
+  var d = daysLeft(c.expiry);
+  if (d === null) return '<span class="pill exp-ok">期限不明</span>';
+  if (d < 0) return '<span class="pill exp-dead">期限切れ</span>';
+  if (d <= 7) return '<span class="pill exp-soon">残り' + d + '日</span>';
+  return '<span class="pill exp-ok">残り' + d + '日</span>';
+}
+function copyText(t, btn){
+  function done(ok){ btn.textContent = ok ? 'コピー済み ✓' : '失敗'; btn.classList.add('done');
+    setTimeout(function(){ btn.textContent = 'コピー'; btn.classList.remove('done'); }, 1600); }
+  function fallback(){
+    var ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); var ok = false;
+    try { ok = document.execCommand('copy'); } catch(e){}
+    document.body.removeChild(ta); done(ok);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText)
+    navigator.clipboard.writeText(t).then(function(){ done(true); }, fallback);
+  else fallback();
+}
+
+/* ---------- 画面 ---------- */
+function renderSettings(){
+  var c = cfg || { url: '', token: '' };
+  return '<div class="hd"><h1>povo<span class="dot">.</span>設定</h1></div>'
+    + '<div class="form">'
+    + '<label for="fUrl">GASのWebアプリURL（…/exec）</label>'
+    + '<input id="fUrl" type="url" inputmode="url" autocomplete="off" value="' + esc(c.url) + '" placeholder="https://script.google.com/macros/s/…/exec">'
+    + '<label for="fTok">APIトークン</label>'
+    + '<input id="fTok" type="text" autocomplete="off" value="' + esc(c.token) + '">'
+    + '<div class="hint">GASエディタで setupToken を実行したときに、実行ログに出た文字列です。この端末の中だけに保存されます。</div>'
+    + (errMsg ? '<div class="err" style="margin-top:14px">' + esc(errMsg) + '</div>' : '')
+    + '<div class="acts"><button class="btn btn-scan" id="fSave">保存して読み込む</button>'
+    + (cfg ? '<button class="btn-link" id="fCancel">キャンセル</button>' : '') + '</div>'
+    + '<p class="ver" style="margin-top:24px">' + APP_VERSION + '</p></div>';
+}
+
+function renderLog(){
+  var s = '<div class="grp"><span class="grp-d">サーバーに記録された操作</span>操作ログ（最新100件）</div>';
+  if (!logs.length) return s + '<div class="empty">まだログはありません。</div><button class="btn-link" id="closeLog">閉じる</button>';
+  s += '<div class="logbox">';
+  logs.forEach(function(e){
+    s += '<div class="log-row"><span class="log-t">' + esc(new Date(e.t).toLocaleString('ja-JP')) + '</span>' + esc(e.a) + '</div>';
+  });
+  return s + '</div><button class="btn-link" id="closeLog">閉じる</button>';
+}
+
+function renderList(m){
+  var list = data.codes.filter(function(c){
+    if (tab === 'live') return !isExpired(c) && !isFullyUsed(c, m);
+    if (tab === 'done') return isExpired(c) || isFullyUsed(c, m);
+    return true;
+  });
+  if (!list.length){
+    return '<div class="empty">' + (data.codes.length === 0
+      ? (scanning ? 'Gmailを検索しています…' : 'コードが見つかりませんでした。「再スキャン」をお試しください。')
+      : 'この表示条件に該当するコードはありません。') + '</div>';
+  }
+  // 引用元メールごとにまとめる。入力期限が近いコードを含むメールを上に
+  var groups = {}, order = [];
+  list.forEach(function(c){
+    var k = (c.emailDate || '0000-00-00') + '|' + (c.subject || '（件名不明）');
+    if (!groups[k]){ groups[k] = []; order.push(k); }
+    groups[k].push(c);
+  });
+  function grpKey(k){
+    var best = null, unk = false;
+    groups[k].forEach(function(c){ var d = daysLeft(c.expiry);
+      if (d === null) unk = true; else if (d >= 0 && (best === null || c.expiry < best)) best = c.expiry; });
+    return best ? '0|' + best : (unk ? '1|' : '2|');
+  }
+  order.sort(function(a, b){ var ka = grpKey(a), kb = grpKey(b);
+    if (ka !== kb) return ka < kb ? -1 : 1; return a < b ? 1 : -1; });
+
+  var h = '';
+  order.forEach(function(k){
+    var i = k.indexOf('|');
+    h += '<div class="grp"><span class="grp-d">' + jpDate(k.substring(0, i)) + ' 受信</span>' + esc(k.substring(i + 1)) + '</div>';
+    groups[k].forEach(function(c){
+      var u = usedCount(c, m), mx = maxUses(c), full = isFullyUsed(c, m), dead = isExpired(c);
+      h += '<div class="card ' + ((full || dead) ? 'used' : '') + '">'
+        + '<p class="name">' + esc(c.name) + ' ' + pill(c) + '</p>'
+        + '<div class="ticket"><span class="code">' + esc(c.code) + '</span>'
+        + '<button class="btn btn-copy" data-copy="' + esc(c.code) + '">コピー</button></div>'
+        + '<div class="det">入力期限: <b>' + jpDate(c.expiry) + '</b></div>'
+        + '<div class="row2"><span class="uses">'
+        + (mx > 1 ? ('使用 ' + u + ' / ' + mx + '回（残り<span class="left">' + (mx - u) + '</span>回）') : (full ? '使用済み' : '未使用'))
+        + '</span><span>'
+        + ((!full && !dead) ? '<button class="btn btn-use" data-use="' + esc(c.code) + '">' + (mx > 1 ? '1回使った' : '使用済みにする') + '</button>' : '')
+        + (u > 0 ? '<button class="btn-link" data-unuse="' + esc(c.code) + '">1回取り消す</button>' : '')
+        + '</span></div></div>';
+    });
+  });
+  return h;
+}
+
+function render(){
+  if (editingCfg){ app.innerHTML = renderSettings(); bindSettings(); return; }
+  var m = usedMap();
+  var live = data.codes.filter(function(c){ return !isExpired(c) && !isFullyUsed(c, m); }).length;
+  var done = data.codes.length - live;
+
+  var h = '<div class="hd"><h1>povo<span class="dot">.</span>コード</h1><div class="hd-r">'
+    + '<button class="btn btn-scan" id="scanBtn" ' + (scanning ? 'disabled' : '') + '>'
+    + (scanning ? '<span class="spin"></span>検索中' : '再スキャン') + '</button>'
+    + '<button class="btn btn-icon" id="logBtn" title="操作ログ" aria-label="操作ログ">≡</button>'
+    + '<button class="btn btn-icon" id="cfgBtn" title="設定" aria-label="設定">⚙</button>'
+    + '</div></div>';
+  h += '<div class="meta">' + (data.scannedAt ? '最終スキャン: ' + new Date(data.scannedAt).toLocaleString('ja-JP') : 'スキャン待ち')
+    + (queue.length ? ' <span class="badge">' + (flushing ? '<span class="spin"></span> ' : '') + '未送信 ' + queue.length + '件</span>' : '')
+    + '</div>';
+  if (errMsg) h += '<div class="err">' + esc(errMsg) + '</div>';
+
+  if (tab === 'log'){
+    h += renderLog();
+  } else {
+    h += '<div class="tabs">'
+      + '<button class="tab ' + (tab === 'live' ? 'on' : '') + '" data-tab="live">利用可能<span class="n">' + live + '</span></button>'
+      + '<button class="tab ' + (tab === 'done' ? 'on' : '') + '" data-tab="done">使用済み・期限切れ<span class="n">' + done + '</span></button>'
+      + '<button class="tab ' + (tab === 'all' ? 'on' : '') + '" data-tab="all">すべて<span class="n">' + data.codes.length + '</span></button></div>';
+    h += renderList(m);
+  }
+  app.innerHTML = h;
+  bindMain();
+}
+
+function findCode(code){ return data.codes.filter(function(x){ return x.code === code; })[0]; }
+
+function bindMain(){
+  document.getElementById('scanBtn').onclick = scan;
+  document.getElementById('logBtn').onclick = function(){
+    if (tab === 'log') tab = prevTab; else { prevTab = tab; tab = 'log'; loadLog(); }
+    render();
+  };
+  document.getElementById('cfgBtn').onclick = function(){ editingCfg = true; errMsg = ''; render(); };
+  var cl = document.getElementById('closeLog'); if (cl) cl.onclick = function(){ tab = prevTab; render(); };
+  app.querySelectorAll('[data-tab]').forEach(function(b){ b.onclick = function(){ tab = b.getAttribute('data-tab'); render(); }; });
+  app.querySelectorAll('[data-copy]').forEach(function(b){ b.onclick = function(){ copyText(b.getAttribute('data-copy'), b); }; });
+  app.querySelectorAll('[data-use]').forEach(function(b){ b.onclick = function(){
+    var c = findCode(b.getAttribute('data-use')); if (c && !isFullyUsed(c, usedMap())) enqueue('use', c); }; });
+  app.querySelectorAll('[data-unuse]').forEach(function(b){ b.onclick = function(){
+    var c = findCode(b.getAttribute('data-unuse'));
+    if (c && confirm(c.code + ' の使用を1回取り消しますか？')) enqueue('unuse', c); }; });
+}
+
+function bindSettings(){
+  document.getElementById('fSave').onclick = function(){
+    var url = document.getElementById('fUrl').value.trim();
+    var tok = document.getElementById('fTok').value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){ errMsg = 'URLは https://script.google.com/…/exec の形で入力してください'; render(); return; }
+    if (!tok){ errMsg = 'トークンを入力してください'; render(); return; }
+    cfg = { url: url, token: tok }; lsSet(K.cfg, cfg);
+    editingCfg = false; errMsg = ''; render(); scan();
+  };
+  var cc = document.getElementById('fCancel');
+  if (cc) cc.onclick = function(){ editingCfg = false; errMsg = ''; render(); };
+}
+
+/* ---------- 起動 ---------- */
+function staleScan(){
+  return !data.scannedAt || (Date.now() - new Date(data.scannedAt).getTime()) > AUTO_SCAN_MIN * 60000;
+}
+render();                              // キャッシュから即表示
+if (cfg){ flush(); if (staleScan()) scan(); }
+document.addEventListener('visibilitychange', function(){
+  if (document.visibilityState === 'visible' && cfg && !editingCfg){ flush(); if (staleScan()) scan(); }
+});
+window.addEventListener('online', function(){ flush(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
+</script>
+</body>
+</html>

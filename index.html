@@ -73,6 +73,10 @@
   .form input{width:100%;font-size:14px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-family:var(--mono);background:#fff;}
   .form .hint{font-size:12px;color:#6b6b70;line-height:1.7;margin-top:6px;}
   .form .acts{display:flex;gap:8px;margin-top:18px;align-items:center;}
+  .inrow{display:flex;gap:8px;align-items:stretch;}
+  .inrow input{flex:1;min-width:0;}
+  .btn-paste{background:var(--accent);color:#fff;font-size:13px;padding:0 14px;border-radius:10px;flex-shrink:0;}
+  .btn-paste.done{background:var(--ok);}
   .ver{font-family:var(--mono);font-size:11px;color:#8a8a90;}
   @media (prefers-reduced-motion:reduce){.spin{animation:none}.btn:active{transform:none}}
 </style>
@@ -81,7 +85,8 @@
 <div id="app"></div>
 <script>
 'use strict';
-var APP_VERSION = 'v2.0.0';
+var APP_VERSION = 'v2.0.1';
+var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbyRkXMwQxXrKJE_eSwX0-9wHtudxDToj6tN8nIsqEm1C46NGRQq8kZoqgOfJFeFt_510A/exec';
 var K = { cfg:'povo.cfg', codes:'povo.codes', used:'povo.used', queue:'povo.queue', log:'povo.log' };
 var AUTO_SCAN_MIN = 5;  // 前回スキャンからこの分数が経っていたら開いたときに再スキャン
 
@@ -211,14 +216,17 @@ function copyText(t, btn){
 
 /* ---------- 画面 ---------- */
 function renderSettings(){
-  var c = cfg || { url: '', token: '' };
+  var c = cfg || { url: DEFAULT_URL, token: '' };
   return '<div class="hd"><h1>povo<span class="dot">.</span>設定</h1></div>'
     + '<div class="form">'
     + '<label for="fUrl">GASのWebアプリURL（…/exec）</label>'
-    + '<input id="fUrl" type="url" inputmode="url" autocomplete="off" value="' + esc(c.url) + '" placeholder="https://script.google.com/macros/s/…/exec">'
+    + '<div class="inrow"><input id="fUrl" type="url" inputmode="url" autocomplete="off" value="' + esc(c.url) + '" placeholder="https://script.google.com/macros/s/…/exec">'
+    + '<button class="btn btn-paste" data-paste="fUrl">貼り付け</button></div>'
+    + '<div class="hint">最初から入っています。変更するときだけ書き換えてください。</div>'
     + '<label for="fTok">APIトークン</label>'
-    + '<input id="fTok" type="text" autocomplete="off" value="' + esc(c.token) + '">'
-    + '<div class="hint">GASエディタで setupToken を実行したときに、実行ログに出た文字列です。この端末の中だけに保存されます。</div>'
+    + '<div class="inrow"><input id="fTok" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(c.token) + '">'
+    + '<button class="btn btn-paste" data-paste="fTok">貼り付け</button></div>'
+    + '<div class="hint">「povoアプリのトークン」という件名で自分宛てに届いたメールの文字列をコピーして、「貼り付け」を押してください。この端末の中だけに保存されます。</div>'
     + (errMsg ? '<div class="err" style="margin-top:14px">' + esc(errMsg) + '</div>' : '')
     + '<div class="acts"><button class="btn btn-scan" id="fSave">保存して読み込む</button>'
     + (cfg ? '<button class="btn-link" id="fCancel">キャンセル</button>' : '') + '</div>'
@@ -334,6 +342,16 @@ function bindMain(){
 }
 
 function bindSettings(){
+  app.querySelectorAll('[data-paste]').forEach(function(b){ b.onclick = function(){
+    var input = document.getElementById(b.getAttribute('data-paste'));
+    if (navigator.clipboard && navigator.clipboard.readText){
+      navigator.clipboard.readText().then(function(t){
+        input.value = (t || '').trim();
+        b.textContent = '貼り付けました ✓'; b.classList.add('done');
+        setTimeout(function(){ b.textContent = '貼り付け'; b.classList.remove('done'); }, 1600);
+      }, function(){ input.focus(); input.select(); alert('自動で貼り付けできませんでした。入力欄を長押しして「貼り付け」を選んでください。'); });
+    } else { input.focus(); }
+  }; });
   document.getElementById('fSave').onclick = function(){
     var url = document.getElementById('fUrl').value.trim();
     var tok = document.getElementById('fTok').value.trim();

@@ -1,7 +1,7 @@
 // povoコード管理 Service Worker
 // 画面ファイルをスマホ内に保存して、起動時はネットを待たずに表示する。
 // GAS（別サイト）への通信には関与しない。
-var CACHE = 'povo-v2.0.0';
+var CACHE = 'povo-v2.0.1';
 var ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
